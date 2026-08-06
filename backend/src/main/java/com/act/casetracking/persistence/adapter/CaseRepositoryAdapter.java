@@ -2,192 +2,98 @@ package com.act.casetracking.persistence.adapter;
 
 import com.act.casetracking.application.port.CaseRepository;
 import com.act.casetracking.domain.aggregate.Case;
-import com.act.casetracking.domain.model.CaseAttachment;
-import com.act.casetracking.domain.model.CaseStatusHistory;
-import com.act.casetracking.persistence.jpa.entity.CaseAttachmentEntity;
 import com.act.casetracking.persistence.jpa.entity.CaseEntity;
-import com.act.casetracking.persistence.jpa.entity.CaseStatusHistoryEntity;
 import com.act.casetracking.persistence.jpa.repository.CaseJpaRepository;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import org.springframework.stereotype.Component;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.stereotype.Repository;
 
-import java.time.Year;
-import java.time.format.DateTimeFormatter;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
-import java.util.stream.Collectors;
 
-@Component
+@Repository
 public class CaseRepositoryAdapter implements CaseRepository {
 
-    private final CaseJpaRepository jpaRepository;
-    private final ObjectMapper objectMapper = new ObjectMapper();
+    private final CaseJpaRepository caseJpaRepository;
 
-    public CaseRepositoryAdapter(CaseJpaRepository jpaRepository) {
-        this.jpaRepository = jpaRepository;
+    public CaseRepositoryAdapter(CaseJpaRepository caseJpaRepository) {
+        this.caseJpaRepository = caseJpaRepository;
+    }
+
+    @Override
+    public Optional<Case> findByCaseNumber(String caseNumber) {
+        return caseJpaRepository.findByCaseNumber(caseNumber)
+                .map(this::toDomain);
+    }
+
+    @Override
+    public List<Case> findByAssignedOfficerId(String assignedOfficerId) {
+        return caseJpaRepository.findByAssignedOfficerId(assignedOfficerId, Pageable.unpaged()).getContent()
+                .stream()
+                .map(this::toDomain)
+                .toList();
+    }
+
+    @Override
+    public List<Case> findByCreatedByAndIsDraftTrue(String createdBy) {
+        return caseJpaRepository.findByCreatedByAndIsDraftTrue(createdBy, Pageable.unpaged()).getContent()
+                .stream()
+                .map(this::toDomain)
+                .toList();
     }
 
     @Override
     public Case save(Case caseAggregate) {
         CaseEntity entity = toEntity(caseAggregate);
-        CaseEntity saved = jpaRepository.save(entity);
+        CaseEntity saved = caseJpaRepository.save(entity);
         return toDomain(saved);
     }
 
     @Override
-    public Optional<Case> findById(Long id) {
-        return jpaRepository.findById(id).map(this::toDomain);
-    }
-
-    @Override
-    public Optional<Case> findByCaseNumber(String caseNumber) {
-        return jpaRepository.findByCaseNumber(caseNumber).map(this::toDomain);
-    }
-
-    @Override
-    public List<Case> findAll() {
-        return jpaRepository.findAll().stream()
-                .map(this::toDomain)
-                .collect(Collectors.toList());
-    }
-
-    @Override
-    public List<Case> findDraftsByCreatedBy(String createdBy) {
-        return jpaRepository.findByCreatedByAndIsDraftTrue(createdBy).stream()
-                .map(this::toDomain)
-                .collect(Collectors.toList());
-    }
-
-    @Override
-    public boolean existsByCaseNumber(String caseNumber) {
-        return jpaRepository.existsByCaseNumber(caseNumber);
-    }
-
-    @Override
-    public String generateNextCaseNumber() {
-        long count = jpaRepository.countAllCases() + 1;
-        String year = Year.now().format(DateTimeFormatter.ofPattern("yyyy"));
-        return String.format("CTR-%s-%06d", year, count);
-    }
-
-    private CaseEntity toEntity(Case domain) {
-        CaseEntity entity = new CaseEntity();
-        entity.setId(domain.getId());
-        entity.setCaseNumber(domain.getCaseNumber());
-        entity.setCaseTypeCode(domain.getCaseTypeCode());
-        entity.setTitle(domain.getTitle());
-        entity.setTin(domain.getTin());
-        entity.setStatus(domain.getStatus());
-        entity.setPriority(domain.getPriority());
-        entity.setAssignedOfficerId(domain.getAssignedOfficerId());
-        entity.setAssigningOfficerId(domain.getAssigningOfficerId());
-        entity.setCreatedBy(domain.getCreatedBy());
-        entity.setCreatedAt(domain.getCreatedAt());
-        entity.setDeadline(domain.getDeadline());
-        entity.setReasons(domain.getReasons());
-        entity.setInstructions(domain.getInstructions());
-        entity.setOutcome(domain.getOutcome());
-        entity.setDraft(domain.isDraft());
-        entity.setClosedAt(domain.getClosedAt());
-        entity.setClosureReason(domain.getClosureReason());
-
-        if (domain.getDynamicFields() != null) {
-            try {
-                entity.setDynamicFields(objectMapper.writeValueAsString(domain.getDynamicFields()));
-            } catch (JsonProcessingException e) {
-                throw new RuntimeException("Failed to serialize dynamic fields", e);
-            }
-        }
-
-        if (domain.getAttachments() != null) {
-            entity.setAttachments(domain.getAttachments().stream().map(att -> {
-                CaseAttachmentEntity attEntity = new CaseAttachmentEntity();
-                attEntity.setCaseEntity(entity);
-                attEntity.setFileName(att.getFileName());
-                attEntity.setStorageRef(att.getStorageRef());
-                attEntity.setUploadedBy(att.getUploadedBy());
-                attEntity.setUploadedAt(att.getUploadedAt());
-                attEntity.setDocType(att.getDocType());
-                return attEntity;
-            }).collect(Collectors.toList()));
-        }
-
-        if (domain.getStatusHistory() != null) {
-            entity.setStatusHistory(domain.getStatusHistory().stream().map(sh -> {
-                CaseStatusHistoryEntity shEntity = new CaseStatusHistoryEntity();
-                shEntity.setCaseEntity(entity);
-                shEntity.setFromStatus(sh.getFromStatus());
-                shEntity.setToStatus(sh.getToStatus());
-                shEntity.setChangedBy(sh.getChangedBy());
-                shEntity.setChangedAt(sh.getChangedAt());
-                shEntity.setReason(sh.getReason());
-                return shEntity;
-            }).collect(Collectors.toList()));
-        }
-
-        return entity;
+    public Page<Case> searchCases(String status, String tin, String caseType, String assignedOfficer,
+                                   LocalDateTime fromDate, LocalDateTime toDate, Pageable pageable) {
+        return caseJpaRepository.searchCases(status, tin, caseType, assignedOfficer, fromDate, toDate, pageable)
+                .map(this::toDomain);
     }
 
     private Case toDomain(CaseEntity entity) {
-        Case domain = new Case();
-        domain.setId(entity.getId());
-        domain.setCaseNumber(entity.getCaseNumber());
-        domain.setCaseTypeCode(entity.getCaseTypeCode());
-        domain.setTitle(entity.getTitle());
-        domain.setTin(entity.getTin());
-        domain.setStatus(entity.getStatus());
-        domain.setPriority(entity.getPriority());
-        domain.setAssignedOfficerId(entity.getAssignedOfficerId());
-        domain.setAssigningOfficerId(entity.getAssigningOfficerId());
-        domain.setCreatedBy(entity.getCreatedBy());
-        domain.setCreatedAt(entity.getCreatedAt());
-        domain.setDeadline(entity.getDeadline());
-        domain.setReasons(entity.getReasons());
-        domain.setInstructions(entity.getInstructions());
-        domain.setOutcome(entity.getOutcome());
-        domain.setDraft(entity.isDraft());
-        domain.setClosedAt(entity.getClosedAt());
-        domain.setClosureReason(entity.getClosureReason());
+        Case caseAggregate = new Case();
+        caseAggregate.setId(entity.getId());
+        caseAggregate.setCaseNumber(entity.getCaseNumber());
+        caseAggregate.setCaseType(entity.getCaseType());
+        caseAggregate.setTitle(entity.getTitle());
+        caseAggregate.setTin(entity.getTin());
+        caseAggregate.setStatus(entity.getStatus());
+        caseAggregate.setPriority(entity.getPriority());
+        caseAggregate.setAssignedOfficerId(entity.getAssignedOfficerId());
+        caseAggregate.setAssigningOfficerId(entity.getAssigningOfficerId());
+        caseAggregate.setCreatedBy(entity.getCreatedBy());
+        caseAggregate.setCreatedAt(entity.getCreatedAt());
+        caseAggregate.setDeadline(entity.getDeadline());
+        caseAggregate.setIsDraft(entity.getIsDraft());
+        caseAggregate.setClosedAt(entity.getClosedAt());
+        caseAggregate.setClosureReason(entity.getClosureReason());
+        return caseAggregate;
+    }
 
-        if (entity.getDynamicFields() != null) {
-            try {
-                domain.setDynamicFields(objectMapper.readValue(entity.getDynamicFields(),
-                        new TypeReference<>() {}));
-            } catch (JsonProcessingException e) {
-                throw new RuntimeException("Failed to deserialize dynamic fields", e);
-            }
-        }
-
-        if (entity.getAttachments() != null) {
-            domain.setAttachments(entity.getAttachments().stream().map(attEntity -> {
-                CaseAttachment att = new CaseAttachment();
-                att.setId(attEntity.getId());
-                att.setCaseId(attEntity.getCaseEntity() != null ? attEntity.getCaseEntity().getId() : null);
-                att.setFileName(attEntity.getFileName());
-                att.setStorageRef(attEntity.getStorageRef());
-                att.setUploadedBy(attEntity.getUploadedBy());
-                att.setUploadedAt(attEntity.getUploadedAt());
-                att.setDocType(attEntity.getDocType());
-                return att;
-            }).collect(Collectors.toList()));
-        }
-
-        if (entity.getStatusHistory() != null) {
-            domain.setStatusHistory(entity.getStatusHistory().stream().map(shEntity -> {
-                CaseStatusHistory sh = new CaseStatusHistory();
-                sh.setId(shEntity.getId());
-                sh.setCaseId(shEntity.getCaseEntity() != null ? shEntity.getCaseEntity().getId() : null);
-                sh.setFromStatus(shEntity.getFromStatus());
-                sh.setToStatus(shEntity.getToStatus());
-                sh.setChangedBy(shEntity.getChangedBy());
-                sh.setChangedAt(shEntity.getChangedAt());
-                sh.setReason(shEntity.getReason());
-                return sh;
-            }).collect(Collectors.toList()));
-        }
-
-        return domain;
+    private CaseEntity toEntity(Case caseAggregate) {
+        CaseEntity entity = new CaseEntity();
+        entity.setId(caseAggregate.getId());
+        entity.setCaseNumber(caseAggregate.getCaseNumber());
+        entity.setCaseType(caseAggregate.getCaseType());
+        entity.setTitle(caseAggregate.getTitle());
+        entity.setTin(caseAggregate.getTin());
+        entity.setStatus(caseAggregate.getStatus());
+        entity.setPriority(caseAggregate.getPriority());
+        entity.setAssignedOfficerId(caseAggregate.getAssignedOfficerId());
+        entity.setAssigningOfficerId(caseAggregate.getAssigningOfficerId());
+        entity.setCreatedBy(caseAggregate.getCreatedBy());
+        entity.setCreatedAt(caseAggregate.getCreatedAt());
+        entity.setDeadline(caseAggregate.getDeadline());
+        entity.setIsDraft(caseAggregate.getIsDraft());
+        entity.setClosedAt(caseAggregate.getClosedAt());
+        entity.setClosureReason(caseAggregate.getClosureReason());
+        return entity;
     }
 }
