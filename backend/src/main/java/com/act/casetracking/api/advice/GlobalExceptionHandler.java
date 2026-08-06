@@ -3,6 +3,7 @@ package com.act.casetracking.api.advice;
 import com.act.casetracking.domain.exception.BusinessException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -34,7 +35,7 @@ public class GlobalExceptionHandler {
             errors.put(fieldName, errorMessage);
         });
 
-        ValidationErrorResponse error = new ValidationErrorResponse(
+        ErrorResponse error = new ErrorResponse(
                 Instant.now(),
                 "VALIDATION_ERROR",
                 "Validation failed",
@@ -74,9 +75,8 @@ public class GlobalExceptionHandler {
     }
 
     public record ErrorResponse(Instant timestamp, String code, String message) {
-    }
-
-    public record ValidationErrorResponse(Instant timestamp, String code, String message,
-                                          Map<String, String> fieldErrors) implements ErrorResponse {
+        public ErrorResponse(Instant timestamp, String code, String message, Map<String, String> fieldErrors) {
+            this(timestamp, code, message);
+        }
     }
 }

@@ -15,7 +15,7 @@
     <artifactId>case-tracking</artifactId>
     <version>0.0.1-SNAPSHOT</version>
     <name>case-tracking</name>
-    <description>Case Tracking & Management System</description>
+    <description>Case Tracking &amp; Management System</description>
 
     <properties>
         <java.version>17</java.version>
@@ -72,6 +72,7 @@
         <dependency>
             <groupId>org.flywaydb</groupId>
             <artifactId>flyway-database-postgresql</artifactId>
+            <version>10.1.0</version>
         </dependency>
 
         <!-- Utilities -->
